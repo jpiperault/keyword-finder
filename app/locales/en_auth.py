@@ -1,0 +1,16 @@
+EN = {
+    "Requête refusée.": "Request refused.",
+    "Base de données indisponible.": "Database unavailable.",
+    "Connexion nécessaire.": "Sign-in required.",
+    "Réservé à l'administrateur.": "Administrators only.",
+    "Trop d'essais. Réessayez dans un quart d'heure.": "Too many attempts. Try again in 15 minutes.",
+    "Adresse ou mot de passe incorrect.": "Incorrect email or password.",
+    "Le mot de passe doit faire au moins {n} caractères.": "The password must be at least {n} characters long.",
+    "Mot de passe actuel incorrect.": "Current password is incorrect.",
+    "Adresse e-mail invalide.": "Invalid email address.",
+    "Rôle inconnu.": "Unknown role.",
+    "Ce compte existe déjà.": "This account already exists.",
+    "Compte introuvable.": "Account not found.",
+    "Vous ne pouvez pas retirer vos propres droits d'administrateur.": "You cannot remove your own administrator rights.",
+    "Vous ne pouvez pas supprimer votre propre compte.": "You cannot delete your own account.",
+}

@@ -196,6 +196,6 @@ def test_suggestions_and_add():
 
 def test_migration_keeps_levels_empty():
     with db.tx() as c:
-        cols = {r[1] for r in c.execute("PRAGMA table_info(keywords)")}
+        cols = {r[0] for r in c.execute("SELECT column_name FROM information_schema.columns WHERE table_name='keywords'")}
         assert {"level", "cat"} <= cols
-        assert db.get_setting(c, "schema") == "6"
+        assert db.get_setting(c, "schema") == db.SCHEMA_VERSION

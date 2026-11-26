@@ -161,31 +161,3 @@ def test_old_files_report_owners_and_ask(monkeypatch):
         assert seen["effort"] == "low"
         q = "&".join(f"{k}={v}" for k, v in f.items() if v and k != "sort")
         assert c.get(f"/api/analyses/{aid}/rows?{q}").json()["total"] == 1
-
-
-def test_migration_from_v4(tmp_path):
-    """Une base 1.2 (schéma 4) passe en 1.3 sans rien perdre : tout va dans l'espace n° 1."""
-    import sqlite3
-    src = os.path.join(os.path.dirname(__file__), "..", "data", "motscles-avant-1.3.0.db")
-    if not os.path.exists(src):
-        return
-    dst = tmp_path / "motscles.db"
-    dst.write_bytes(open(src, "rb").read())
-    old = sqlite3.connect(dst)
-    n_kw = old.execute("SELECT COUNT(*) FROM keywords").fetchone()[0]
-    n_an = old.execute("SELECT COUNT(*) FROM analyses").fetchone()[0]
-    n_rev = old.execute("SELECT COUNT(*) FROM reviews").fetchone()[0]
-    old.close()
-    saved = db.DB_PATH, db.UPLOADS
-    db.DB_PATH, db.UPLOADS = dst, tmp_path / "fichiers"
-    try:
-        db.init()
-        with db.tx() as c:
-            assert db.get_setting(c, "schema") == "6"
-            assert c.execute("SELECT COUNT(*) FROM keywords WHERE space_id=1").fetchone()[0] == n_kw
-            assert c.execute("SELECT COUNT(*) FROM analyses WHERE space_id=1").fetchone()[0] == n_an
-            assert c.execute("SELECT COUNT(*) FROM reviews WHERE space_id=1").fetchone()[0] == n_rev
-            assert db.get_space(c, 1)["name"] == "Mon espace"
-        db.init()  # deuxième démarrage : rien ne bouge
-    finally:
-        db.DB_PATH, db.UPLOADS = saved

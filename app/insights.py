@@ -52,7 +52,7 @@ def insights(aid: int):
         if a["date_column"]:
             from .main import old_cutoff
             cut = old_cutoff(years)
-            row = c.execute("SELECT COUNT(*), SUM(level='eleve'), SUM(access >= 50) FROM hits WHERE analysis_id=?"
+            row = c.execute("SELECT COUNT(*), SUM(CASE WHEN level='eleve' THEN 1 ELSE 0 END), SUM(CASE WHEN access >= 50 THEN 1 ELSE 0 END) FROM hits WHERE analysis_id=?"
                             " AND status='match' AND modified IS NOT NULL AND modified < ?", (aid, cut)).fetchone()
             old = {"n": row[0], "eleve": row[1] or 0, "open50": row[2] or 0, "cutoff": cut}
     data["reviews"] = [{"name": k, "n": rev.get(k, 0)} for k in (*REVIEW_STATES, "aucun")]
@@ -159,10 +159,10 @@ def _upsert(c, sid: int, paths, state: str, note: str | None) -> None:
             c.execute("DELETE FROM reviews WHERE space_id=? AND path=?", (sid, p))
         elif note is None:
             c.execute("INSERT INTO reviews (space_id, path, state) VALUES (?,?,?) ON CONFLICT(space_id, path) DO UPDATE"
-                      " SET state=excluded.state, updated=datetime('now','localtime')", (sid, p, state))
+                      " SET state=excluded.state, updated=to_char(LOCALTIMESTAMP, 'YYYY-MM-DD HH24:MI:SS')", (sid, p, state))
         else:
             c.execute("INSERT INTO reviews (space_id, path, state, note) VALUES (?,?,?,?) ON CONFLICT(space_id, path)"
-                      " DO UPDATE SET state=excluded.state, note=excluded.note, updated=datetime('now','localtime')",
+                      " DO UPDATE SET state=excluded.state, note=excluded.note, updated=to_char(LOCALTIMESTAMP, 'YYYY-MM-DD HH24:MI:SS')",
                       (sid, p, state, note.strip()))
 
 

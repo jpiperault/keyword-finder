@@ -2,11 +2,19 @@
 Anthropic, même mode d'emploi que e2e.py). À lancer après e2e.py (clé simulée déjà enregistrée)."""
 from playwright.sync_api import sync_playwright
 B = "http://127.0.0.1:8099"; errs = []; fails = []
+def login(page, email="admin@example.test", password="test-admin-password"):
+    """1.8 : connexion obligatoire (compte administrateur du serveur de test)."""
+    page.goto(B + "/"); page.wait_for_selector("#lg-email")
+    page.fill("#lg-email", email); page.fill("#lg-pw", password); page.click("#login-form button")
+    page.wait_for_selector("#user-pick:not([hidden])")
+    return page
+
 def ok(c, m):
     print(("OK   " if c else "ÉCHEC ") + m)
     if not c: fails.append(m)
 with sync_playwright() as p:
     br = p.chromium.launch(); pg = br.new_page(viewport={"width": 1440, "height": 1000})
+    login(pg)
     pg.on("pageerror", lambda e: errs.append(str(e))); pg.on("console", lambda m: m.type == "error" and errs.append(m.text))
     pg.on("dialog", lambda d: d.accept())
     # A2 : classement des mots-clés par Claude

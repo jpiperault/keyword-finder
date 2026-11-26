@@ -56,10 +56,10 @@ class AIError(Exception):
 # ---------------------------------------------------------------- configuration
 
 def _config(c) -> dict:
-    key = db.get_setting(c, "anthropic_key")
-    spent = c.execute("SELECT COALESCE(SUM(cost),0) FROM ai_runs WHERE date(created)=date('now','localtime')").fetchone()[0]
-    month = c.execute("SELECT COALESCE(SUM(cost),0) FROM ai_runs WHERE strftime('%Y-%m',created)="
-                      "strftime('%Y-%m','now','localtime')").fetchone()[0]
+    key = db.get_secret(c, "anthropic_key")
+    spent = c.execute("SELECT COALESCE(SUM(cost),0) FROM ai_runs WHERE substr(created, 1, 10)=to_char(LOCALTIMESTAMP, 'YYYY-MM-DD')").fetchone()[0]
+    month = c.execute("SELECT COALESCE(SUM(cost),0) FROM ai_runs WHERE substr(created, 1, 7)="
+                      "to_char(LOCALTIMESTAMP, 'YYYY-MM')").fetchone()[0]
     return {
         "has_key": bool(key),
         "key_hint": ("…" + key[-4:]) if key else "",
@@ -102,7 +102,7 @@ def put_config(body: ConfigIn):
             key = body.key.strip()
             if key and not key.startswith("sk-ant-"):
                 raise HTTPException(422, tr("Une clé API Anthropic commence par « sk-ant- »."))
-            db.set_setting(c, "anthropic_key", key)
+            db.set_secret(c, "anthropic_key", key)
         db.set_setting(c, "ai_model", body.model)
         db.set_setting(c, "ai_effort", body.effort)
         db.set_setting(c, "ai_daily_limit", str(body.daily_limit))
@@ -119,7 +119,7 @@ def put_config(body: ConfigIn):
 def test_connection():
     with db.tx() as c:
         cfg = _config(c)
-        key = db.get_setting(c, "anthropic_key")
+        key = db.get_secret(c, "anthropic_key")
     if not key:
         raise HTTPException(422, tr("Aucune clé API enregistrée."))
     rid = _new_run(None, "test", cfg["model"])
@@ -231,7 +231,7 @@ def call_claude(key: str, model: str, effort: str, system: str, user: str, schem
 
 def _new_run(aid: int | None, kind: str, model: str) -> int:
     with db.tx() as c:
-        return c.execute("INSERT INTO ai_runs (analysis_id, kind, model) VALUES (?,?,?)", (aid, kind, model)).lastrowid
+        return c.execute("INSERT INTO ai_runs (analysis_id, kind, model) VALUES (?,?,?) RETURNING id", (aid, kind, model)).fetchone()[0]
 
 
 def _add_usage(rid: int, meta: dict) -> None:
@@ -322,7 +322,7 @@ def _system(cfg: dict) -> str:
 
 def _paths_for_keyword(c, aid: int, term: str, n: int) -> list[str]:
     return [r[0] for r in c.execute(
-        "SELECT path FROM hits WHERE analysis_id=? AND status='match' AND instr(keywords, ?) > 0"
+        "SELECT path FROM hits WHERE analysis_id=? AND status='match' AND strpos(keywords, ?) > 0"
         " ORDER BY random() LIMIT ?", (aid, db.dumps(term), n))]
 
 
@@ -488,7 +488,7 @@ def start(aid: int, kind: str, body: RunIn | None = None):
         sp = db.get_space(c, db.space_of(c, aid))
         cfg["space_context"] = sp["context"] if sp else ""
         cfg["masker"] = mask.for_space(c, sp["id"] if sp else None)
-        key = db.get_setting(c, "anthropic_key")
+        key = db.get_secret(c, "anthropic_key")
         busy = c.execute("SELECT id FROM ai_runs WHERE analysis_id=? AND kind=? AND status='running'", (aid, kind)).fetchone()
     if not key:
         raise HTTPException(422, tr("Aucune clé API Claude : ajoutez-la dans Configuration."))
@@ -511,7 +511,7 @@ def resume_runs() -> None:
     par l'arrêt du serveur sont marquées en échec (sinon elles bloqueraient un nouveau lancement)."""
     with db.tx() as c:
         rows = c.execute("SELECT id, analysis_id, kind, batch, options FROM ai_runs WHERE status='running'").fetchall()
-        key = db.get_setting(c, "anthropic_key")
+        key = db.get_secret(c, "anthropic_key")
         for r in rows:
             if not (r["batch"] and r["kind"] in BATCHABLE and r["analysis_id"] and key):
                 c.execute("UPDATE ai_runs SET status='error', error=?, progress='' WHERE id=?",
@@ -870,7 +870,7 @@ def folder_levels(aid: int, level: str = ""):
         if level:
             sql += " AND f.level=?"
             args.append(level)
-        rows = c.execute(sql + " GROUP BY f.folder ORDER BY CASE f.level WHEN 'eleve' THEN 0 WHEN 'moyen' THEN 1"
+        rows = c.execute(sql + " GROUP BY f.folder, f.level, f.reason ORDER BY CASE f.level WHEN 'eleve' THEN 0 WHEN 'moyen' THEN 1"
                                " ELSE 2 END, n DESC", args).fetchall()
     return [dict(r) for r in rows]
 
@@ -938,7 +938,7 @@ def ask(aid: int, body: AskIn):
         if a["status"] != "done":
             raise HTTPException(409, tr("L'analyse n'est pas terminée."))
         cfg = _config(c)
-        key = db.get_setting(c, "anthropic_key")
+        key = db.get_secret(c, "anthropic_key")
         sp = db.get_space(c, a["space_id"])
     if not key:
         raise HTTPException(422, tr("Aucune clé API Claude : ajoutez-la dans Configuration."))
@@ -1001,7 +1001,7 @@ def ask(aid: int, body: AskIn):
         else:  # nom cité -> propriétaire réel le plus proche (recherche locale, rien n'est envoyé)
             with db.tx() as c:
                 r = c.execute("SELECT owner, COUNT(*) n FROM hits WHERE analysis_id=? AND status='match' AND"
-                              " owner LIKE ? GROUP BY owner ORDER BY n DESC LIMIT 1", (aid, f"%{who}%")).fetchone()
+                              " owner ILIKE ? GROUP BY owner ORDER BY n DESC LIMIT 1", (aid, f"%{who}%")).fetchone()
             if r:
                 f["owner"] = r["owner"]
             else:
@@ -1029,7 +1029,7 @@ def _ambiguous(c, aid: int, limit: int) -> tuple[list[dict], int]:
              " AND NOT EXISTS (SELECT 1 FROM folder_levels f WHERE f.analysis_id=h.analysis_id AND f.folder=h.folder)")
     n = c.execute("SELECT COUNT(DISTINCT h.path)" + where, (aid, sid)).fetchone()[0]   # un chemin n'est envoyé qu'une fois
     rows = c.execute("SELECT h.path, MIN(h.keywords) AS keywords, MAX(h.access) AS acc, MAX(h.risk) AS rk" + where +
-                     " GROUP BY h.path ORDER BY acc IS NULL, acc DESC, rk DESC, h.path LIMIT ?", (aid, sid, limit)).fetchall()
+                     " GROUP BY h.path ORDER BY MAX(h.access) IS NULL, MAX(h.access) DESC, MAX(h.risk) DESC NULLS LAST, h.path LIMIT ?", (aid, sid, limit)).fetchall()
     return [{"path": r["path"], "keywords": json.loads(r["keywords"])} for r in rows], n
 
 
@@ -1094,7 +1094,7 @@ def apply_line_classes(aid: int, body: LineClassesIn):
                 for x in body.items if x.path]
         c.executemany("INSERT INTO line_levels (space_id, path, level, cat, reason) VALUES (?,?,?,?,?)"
                       " ON CONFLICT(space_id, path) DO UPDATE SET level=excluded.level, cat=excluded.cat,"
-                      " reason=excluded.reason, updated=datetime('now','localtime')", rows)
+                      " reason=excluded.reason, updated=to_char(LOCALTIMESTAMP, 'YYYY-MM-DD HH24:MI:SS')", rows)
         classify(c, aid, force=True)
     from .insights import warm_later
     warm_later(aid)
@@ -1127,7 +1127,7 @@ def list_line_classes(aid: int):
 def _quick(c, sid: int | None, aid: int | None, kind: str):
     """Réglages pour un appel court (effort faible), avec les contrôles habituels."""
     cfg = _config(c)
-    key = db.get_setting(c, "anthropic_key")
+    key = db.get_secret(c, "anthropic_key")
     if not key:
         raise HTTPException(422, tr("Aucune clé API Claude : ajoutez-la dans Configuration."))
     if cfg["spent_today"] >= cfg["daily_limit"]:

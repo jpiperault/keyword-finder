@@ -21,11 +21,12 @@ try { SPACE.id = Number(localStorage.getItem("espace")) || null; } catch { /* st
 const spaceQS = () => (SPACE.id ? `espace=${SPACE.id}` : "");
 
 async function api(path, opts = {}) {
-  const headers = { ...(opts.headers || {}) };
+  const headers = { "X-Requested-With": "kf", ...(opts.headers || {}) };
   if (SPACE.id) headers["X-Espace"] = String(SPACE.id);
   const res = await fetch(path, { ...opts, headers });
   let body = null;
   try { body = await res.json(); } catch { /* vide */ }
+  if (res.status === 401 && !path.startsWith("/api/auth/")) showLogin();   // session expirée
   if (!res.ok) {
     const err = new Error((body && (typeof body.detail === "string" ? body.detail : JSON.stringify(body.detail))) || res.statusText);
     err.status = res.status;
@@ -72,9 +73,11 @@ const routes = [
   [/^#\/mots-cles$/, () => keywordsPage(), "mots-cles"],
   [/^#\/historique$/, () => historyPage(), "historique"],
   [/^#\/comparer(\?.*)?$/, () => comparePage(), "comparer"],
-  [/^#\/config$/, () => configPage(), "config"],
+  [/^#\/config$/, () => configPage().then(lockForMembers), "config"],
   [/^#\/espaces$/, () => spacesPage(), "espaces"],
   [/^#\/aide$/, () => helpPage(), "aide"],
+  [/^#\/equipe$/, () => teamPage(), "equipe"],
+  [/^#\/compte$/, () => accountPage(), "compte"],
 ];
 let lastHash = location.hash;
 let navToken = 0;
@@ -541,6 +544,7 @@ function helpPage() {
 
 window.addEventListener("DOMContentLoaded", async () => {
   translateStatic();
+  if (!(await loadUser())) return;   // pas connecté : écran de connexion (account.js)
   try {
     [DETECTORS, CLASSES] = await Promise.all([api("/api/detectors"), api("/api/classes"), loadSpaces()]);
   } catch (e) { toast(e.message); }

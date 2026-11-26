@@ -5,6 +5,7 @@ import csv
 import io
 import json
 import re
+import time
 import uuid
 from contextlib import asynccontextmanager
 from pathlib import Path
@@ -15,28 +16,60 @@ from fastapi.responses import FileResponse, JSONResponse, Response, StreamingRes
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
-from . import ai, classify, db, i18n, insights, jobs, outputs, spaces, suggest
+from . import ai, auth, classify, config, db, i18n, insights, jobs, outputs, spaces, suggest
 from .i18n import tr
 from .detect import DETECTORS
 from .spaces import current_space
 from .engine import MODES, CsvSource, guess_extra_columns, guess_path_column, read_csv, read_header
 
-VERSION = "1.7.0"
-MAX_UPLOAD = 200 * 1024 * 1024
+config.check()   # variable obligatoire manquante : arrêt immédiat avec un message clair, avant tout le reste
+
+VERSION = "1.8.0"
+MAX_UPLOAD = 95 * 1024 * 1024   # Cloudflare refuse les requêtes de plus de 100 Mo
 STATIC = Path(__file__).resolve().parent / "static"
 HEX = re.compile(r"^#[0-9A-Fa-f]{6}$")
 
+def _start_db() -> None:
+    """Migrations au démarrage ; la base peut mettre quelques secondes à accepter les connexions."""
+    for attempt in range(30):
+        try:
+            db.init()
+            return
+        except Exception as e:  # noqa: BLE001
+            if isinstance(e, config.ConfigError):
+                raise
+            print(f"base de données pas encore joignable (essai {attempt + 1}/30) : {type(e).__name__}", flush=True)
+            time.sleep(2)
+    config.fail("base de données injoignable après 60 s (vérifier DATABASE_URL)")
+
+
 @asynccontextmanager
 async def lifespan(_app):
-    db.init()
+    _start_db()
+    auth.bootstrap_admin()
+    jobs.STOP.clear()
+    print(f"Keyword finder {VERSION} prêt sur le port 8080", flush=True)
     jobs.resume_pending()
     ai.resume_runs()  # lots différés chez Anthropic : l'attente reprend
     ai.warm_up()  # charge le SDK Claude en fond : le premier clic n'attend pas ~4 s
     yield
+    print("arrêt demandé", flush=True)
+    jobs.STOP.set()   # l'analyse en cours s'arrête au prochain lot ; elle reprendra au démarrage
+    deadline = time.time() + 5
+    while time.time() < deadline and jobs.busy():
+        time.sleep(0.2)
+    stuck = jobs.busy()
+    db.close_pool()
+    print("arrêt terminé", flush=True)
+    if stuck:   # calcul encore en cours : on n'attend pas (il reprendra au démarrage)
+        import os
+        os._exit(0)
 
 
 app = FastAPI(title="Repérage mots-clés", version=VERSION, docs_url=None, redoc_url=None, lifespan=lifespan)
 app.add_middleware(GZipMiddleware, minimum_size=1024)  # réponses compressées (listes, exports CSV)
+app.middleware("http")(auth.middleware)
+app.include_router(auth.router)
 app.include_router(insights.router)
 app.include_router(ai.router)
 app.include_router(spaces.router)
@@ -46,6 +79,9 @@ app.include_router(suggest.router)
 
 @app.get("/health")
 def health():
+    """Sans connexion : 200 si la base répond, 503 sinon (Hangar valide le déploiement sur ce code)."""
+    if not db.ping():
+        return JSONResponse({"ok": False, "version": VERSION, "db": "down"}, status_code=503)
     return {"ok": True, "version": VERSION}
 
 
@@ -347,7 +383,7 @@ async def create_analysis(file: UploadFile = File(...), column: str = Form(""), 
             while chunk := await file.read(1024 * 1024):
                 size += len(chunk)
                 if size > MAX_UPLOAD:
-                    raise HTTPException(413, tr("Fichier trop gros (200 Mo maximum)."))
+                    raise HTTPException(413, tr("Fichier trop gros (95 Mo maximum)."))
                 out.write(chunk)
         try:
             headers, delim = read_header(tmp)
@@ -376,9 +412,9 @@ async def create_analysis(file: UploadFile = File(...), column: str = Form(""), 
             extra = guess_extra_columns(headers, headers[idx])
             aid = c.execute(
                 "INSERT INTO analyses (space_id, filename, path_column, delimiter, headers, options, owner_column,"
-                " access_column, date_column) VALUES (?,?,?,?,?,?,?,?,?)",
+                " access_column, date_column) VALUES (?,?,?,?,?,?,?,?,?) RETURNING id",
                 (sid, filename, headers[idx], delim, db.dumps(headers), db.dumps(kw), extra["owner_column"],
-                 extra["access_column"], extra["date_column"])).lastrowid
+                 extra["access_column"], extra["date_column"])).fetchone()[0]
         tmp.replace(db.UPLOADS / f"{aid}.csv")
     finally:
         tmp.unlink(missing_ok=True)
@@ -397,7 +433,7 @@ def rerun(aid: int):
             raise HTTPException(410, tr("Le fichier d'origine n'est plus disponible."))
         opts = _options(c, a["space_id"], json.loads(a["options"]).get("groups_off", []))
         c.execute("UPDATE analyses SET options=?, status='running', progress=0, xlsx='',"
-                  " created=datetime('now','localtime') WHERE id=?", (db.dumps(opts), aid))
+                  " created=to_char(LOCALTIMESTAMP, 'YYYY-MM-DD HH24:MI:SS') WHERE id=?", (db.dumps(opts), aid))
     jobs.submit(aid)
     return {"id": aid, "status": "running"}
 
@@ -439,10 +475,7 @@ def delete_analysis(aid: int):
 
 def reclaim(aids: list[int]) -> None:
     """Rend la place au disque après suppression, et efface les fichiers envoyés."""
-    with db.tx() as c:
-        c.execute("PRAGMA incremental_vacuum").fetchall()  # fetchall obligatoire
-    with db.tx() as c:
-        c.execute("PRAGMA wal_checkpoint(TRUNCATE)").fetchall()
+    # PostgreSQL rend la place tout seul (autovacuum) : il reste à effacer les fichiers.
     for aid in aids:
         for suffix in (".csv", ".xlsx", ".xlsx.part"):
             (db.UPLOADS / f"{aid}{suffix}").unlink(missing_ok=True)
@@ -537,10 +570,10 @@ def _where(aid: int, f: Filters) -> tuple[str, list]:
         args.append(f.folder)
     if f.kw:  # recherche exacte du mot dans la liste JSON stockée
         needle = db.dumps(f.kw)
-        sql += " AND (instr(h.keywords, ?) > 0 OR instr(h.excluded_by, ?) > 0)"
+        sql += " AND (strpos(h.keywords, ?) > 0 OR strpos(h.excluded_by, ?) > 0)"
         args += [needle, needle]
     if f.q:
-        sql += " AND h.path LIKE ? ESCAPE '\\'"
+        sql += " AND h.path ILIKE ? ESCAPE '\\'"
         args.append("%" + f.q.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "%")
     if f.level == "aucun":
         sql += " AND h.level IS NULL"
@@ -566,12 +599,12 @@ def _where(aid: int, f: Filters) -> tuple[str, list]:
     if f.cat == "aucune":
         sql += " AND h.status='match' AND h.cats IS NULL"
     elif f.cat in classify.CATEGORIES:
-        sql += " AND instr(h.cats, ?) > 0"
+        sql += " AND strpos(h.cats, ?) > 0"
         args.append("," + f.cat + ",")
     return sql, args
 
 
-ORDERS = {"ligne": "h.rownum", "risque": "h.risk DESC, h.rownum", "acces": "h.access DESC, h.rownum"}  # NULL en dernier
+ORDERS = {"ligne": "h.rownum", "risque": "h.risk DESC NULLS LAST, h.rownum", "acces": "h.access DESC NULLS LAST, h.rownum"}  # NULL en dernier
 
 
 @app.get("/api/analyses/{aid}/rows")
@@ -613,7 +646,7 @@ def export_csv(aid: int, request: Request):
     def generate():
         conn = db.connect()
         try:
-            cur = conn.execute("SELECT h.rownum, h.status, h.keywords, h.excluded_by, h.level, h.risk, r.state, r.note"
+            cur = conn.stream("SELECT h.rownum, h.status, h.keywords, h.excluded_by, h.level, h.risk, r.state, r.note"
                                + where + " ORDER BY h.rownum", args)
             buf = io.StringIO()
             w = csv.writer(buf, delimiter=";")

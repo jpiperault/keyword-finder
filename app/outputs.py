@@ -67,7 +67,7 @@ def report_data(aid: int, with_summary: bool = True, with_owners: bool = True, t
                 summary = (json.loads(r["result"]) or {}).get("markdown")
         top = [dict(r) for r in c.execute(
             "SELECT path, keywords, level, access, modified, owner, risk FROM hits WHERE analysis_id=? AND"
-            " status='match' ORDER BY risk IS NULL, risk DESC, access DESC, rownum LIMIT ?", (aid, top_n))]
+            " status='match' ORDER BY risk IS NULL, risk DESC, access DESC NULLS LAST, rownum LIMIT ?", (aid, top_n))]
         open50 = c.execute("SELECT COUNT(*) FROM hits WHERE analysis_id=? AND status='match' AND access >= 50",
                            (aid,)).fetchone()[0]
         n_owners = c.execute("SELECT COUNT(DISTINCT owner) FROM hits WHERE analysis_id=? AND status='match'"
@@ -651,7 +651,7 @@ def owners_zip(aid: int, request: Request, format: str = "xlsx", hide_fp: int = 
 
     conn = db.connect()
     try:
-        cur = conn.execute("SELECT COALESCE(h.owner, ?) AS owner, h.path, h.keywords, h.level,"
+        cur = conn.stream("SELECT COALESCE(h.owner, ?) AS owner, h.path, h.keywords, h.level,"
                            " h.risk, h.access, h.modified, h.cats, r.state, r.note" + where +
                            " ORDER BY owner, h.risk IS NULL, h.risk DESC, h.rownum", [tr("(sans propriétaire)"), *args])
         with zipfile.ZipFile(tmp.name, "w", zipfile.ZIP_DEFLATED) as z:

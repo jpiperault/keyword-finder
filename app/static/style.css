@@ -39,7 +39,7 @@ button.primary, .btn.primary { background: var(--accent); color: var(--accent-in
 button.danger { color: var(--bad); }
 button:disabled { opacity: .5; cursor: default; }
 button.icon { padding: 4px 8px; }
-input[type=text], input[type=search], select, textarea { font: inherit; color: var(--ink); background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 7px 10px; }
+input[type=text], input[type=search], input[type=email], input[type=password], input[type=number], select, textarea { font: inherit; color: var(--ink); background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 7px 10px; }
 textarea { width: 100%; min-height: 90px; }
 input[type=color] { width: 36px; height: 30px; padding: 0; border: 1px solid var(--line); border-radius: 6px; background: none; }
 .bars { display: flex; flex-direction: column; gap: 6px; }
@@ -236,3 +236,14 @@ select.small { padding: 3px 4px; font-size: 12px; max-width: 128px; }
 .warn-txt { color: var(--warn, #b26b00); font-weight: 600; }
 h3 { font-size: 14px; margin: 10px 0 6px; }
 tr.dim { opacity: .45; }
+
+/* Connexion, compte, équipe (1.8) */
+.user-pick { color: var(--muted); text-decoration: none; font-size: 13px; white-space: nowrap; padding: 6px 10px; border-radius: 8px; max-width: 200px; overflow: hidden; text-overflow: ellipsis; }
+.user-pick:hover, .user-pick.on { color: var(--ink); background: var(--soft); }
+main.login { min-height: 100vh; display: flex; align-items: center; justify-content: center; padding: 16px; }
+main.login form { width: 100%; max-width: 360px; }
+main.login .brand { font-weight: 700; font-size: 18px; margin-bottom: 8px; }
+main.login .brand span { color: var(--accent); }
+main.login input { width: 100%; }
+button.small { padding: 4px 8px; font-size: 12px; }
+tr.muted td { color: var(--muted); }

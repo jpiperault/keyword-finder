@@ -90,7 +90,7 @@ EN = {
     "CSV attendu avec les colonnes : liste;mot;mode;couleur;groupe":
         "Expected a CSV with the columns: liste;mot;mode;couleur;groupe",
     "Classeur Excel illisible.": "Unreadable Excel workbook.",
-    "Fichier trop gros (200 Mo maximum).": "File too large (200 MB maximum).",
+    "Fichier trop gros (95 Mo maximum).": "File too large (95 MB maximum).",
     "Le fichier est vide.": "The file is empty.",
     "Colonne « {column} » introuvable.": "Column “{column}” not found.",
     "Aucune colonne « Path (resource) » : choisissez la colonne qui contient les chemins.":

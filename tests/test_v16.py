@@ -152,10 +152,10 @@ def test_batch_mode_and_resume(monkeypatch):
         assert abs(run["cost"] - (100 * pin + 50 * pout) / 1e6 / 2) < 1e-5   # un envoi de 2 lignes, moitié prix
         # reprise au démarrage : un lot en cours reprend l'attente, une action ordinaire est marquée en échec
         with db.tx() as conn:
-            r1 = conn.execute("INSERT INTO ai_runs (analysis_id, kind, model, batch, options) VALUES (?,?,?,?,?)",
-                              (aid, "lines", "claude-opus-5-5", "msgbatch_1", '{"batch": true}')).lastrowid
-            r2 = conn.execute("INSERT INTO ai_runs (analysis_id, kind, model) VALUES (?,?,?)",
-                              (aid, "summary", "claude-opus-5-5")).lastrowid
+            r1 = conn.execute("INSERT INTO ai_runs (analysis_id, kind, model, batch, options) VALUES (?,?,?,?,?) RETURNING id",
+                              (aid, "lines", "claude-opus-5-5", "msgbatch_1", '{"batch": true}')).fetchone()[0]
+            r2 = conn.execute("INSERT INTO ai_runs (analysis_id, kind, model) VALUES (?,?,?) RETURNING id",
+                              (aid, "summary", "claude-opus-5-5")).fetchone()[0]
         fb.polls = 0
         ai.resume_runs()
         assert wait_run(c, r1)["status"] == "done"

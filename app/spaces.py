@@ -31,7 +31,7 @@ def _space_out(c, sp: dict) -> dict:
 @router.get("/api/spaces")
 def list_spaces():
     with db.tx() as c:
-        return [_space_out(c, db.get_space(c, r[0])) for r in c.execute("SELECT id FROM spaces ORDER BY name COLLATE NOCASE")]
+        return [_space_out(c, db.get_space(c, r[0])) for r in c.execute("SELECT id FROM spaces ORDER BY lower(name)")]
 
 
 class SpaceIn(BaseModel):
@@ -52,11 +52,11 @@ class NewSpaceIn(SpaceIn):
 def create_space(body: NewSpaceIn):
     name = body.name.strip()
     with db.tx() as c:
-        if c.execute("SELECT 1 FROM spaces WHERE name=? COLLATE NOCASE", (name,)).fetchone():
+        if c.execute("SELECT 1 FROM spaces WHERE lower(name)=lower(?)", (name,)).fetchone():
             raise HTTPException(409, tr("Un espace « {name} » existe déjà.", name=name))
         dets = [d for d in detect.DETECTORS if d in body.detectors]
-        sid = c.execute("INSERT INTO spaces (name, context, retention_years, detectors, variants) VALUES (?,?,?,?,1)",
-                        (name, body.context.strip(), body.retention_years, db.dumps(dets))).lastrowid
+        sid = c.execute("INSERT INTO spaces (name, context, retention_years, detectors, variants) VALUES (?,?,?,?,1) RETURNING id",
+                        (name, body.context.strip(), body.retention_years, db.dumps(dets))).fetchone()[0]
         if body.start == "copie" and body.copy_from:
             src = db.get_space(c, body.copy_from)
             if not src:
@@ -93,7 +93,7 @@ def update_space(sid: int, body: SpaceIn):
     with db.tx() as c:
         if not db.get_space(c, sid):
             raise HTTPException(404, tr("Espace introuvable."))
-        if c.execute("SELECT 1 FROM spaces WHERE name=? COLLATE NOCASE AND id<>?", (name, sid)).fetchone():
+        if c.execute("SELECT 1 FROM spaces WHERE lower(name)=lower(?) AND id<>?", (name, sid)).fetchone():
             raise HTTPException(409, tr("Un espace « {name} » existe déjà.", name=name))
         c.execute("UPDATE spaces SET name=?, context=?, retention_years=? WHERE id=?",
                   (name, body.context.strip(), body.retention_years, sid))

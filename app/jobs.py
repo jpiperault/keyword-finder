@@ -8,6 +8,7 @@ from __future__ import annotations
 import json
 import logging
 import re
+import threading
 import time
 from collections import Counter
 from concurrent.futures import ThreadPoolExecutor
@@ -18,6 +19,7 @@ from .engine import CsvSource, Keyword, Matcher, folder_and_ext, parse_access, p
 
 log = logging.getLogger("motscles.jobs")
 _pool = ThreadPoolExecutor(max_workers=1, thread_name_prefix="analyse")
+STOP = threading.Event()   # arrêt du conteneur (SIGTERM) : les calculs s'arrêtent, ils reprendront au démarrage
 BATCH = 20000
 _ILLEGAL = re.compile(r"[\x00-\x08\x0b\x0c\x0e-\x1f]")  # caractères interdits dans un .xlsx
 NO_GROUP = "(sans groupe)"
@@ -45,8 +47,20 @@ def apply_levels(conn, aid: int) -> None:
     _apply(conn, aid)
 
 
+_futures: set = set()
+
+
+def _track(f) -> None:
+    _futures.add(f)
+    f.add_done_callback(_futures.discard)
+
+
+def busy() -> bool:
+    return any(not f.done() for f in list(_futures))
+
+
 def submit(aid: int) -> None:
-    _pool.submit(_safe_run, aid)
+    _track(_pool.submit(_safe_run, aid))
 
 
 def resume_pending() -> None:
@@ -57,7 +71,7 @@ def resume_pending() -> None:
     for aid in ids:
         submit(aid)
     for aid in pending_xlsx:
-        _pool.submit(_safe_xlsx, aid)
+        _track(_pool.submit(_safe_xlsx, aid))
 
 
 def _exists(c, aid: int) -> bool:
@@ -117,7 +131,7 @@ def run_analysis(aid: int) -> bool:
             conn.execute("UPDATE analyses SET progress=?, total=?, matched=?, excluded=? WHERE id=?",
                          (min(0.99, total / src.estimate), total, matched, excluded, aid))
             conn.commit()  # chaque lot est écrit : les lecteurs ne sont jamais bloqués longtemps
-            return _exists(conn, aid)  # analyse supprimée pendant le calcul -> on arrête
+            return not STOP.is_set() and _exists(conn, aid)  # analyse supprimée pendant le calcul -> on arrête
 
         for n, row in src.rows():
             total += 1
@@ -203,7 +217,7 @@ def build_xlsx(aid: int) -> None:
         if not a:
             return
         headers = json.loads(a["headers"])
-        hits = conn.execute("SELECT rownum, status, keywords, excluded_by, color, level, risk FROM hits"
+        hits = conn.stream("SELECT rownum, status, keywords, excluded_by, color, level, risk FROM hits"
                             " WHERE analysis_id=? ORDER BY rownum", (aid,))
         wb = xlsxwriter.Workbook(str(tmp), {"constant_memory": True, "strings_to_formulas": False,
                                            "strings_to_numbers": False, "strings_to_urls": False})
@@ -220,6 +234,10 @@ def build_xlsx(aid: int) -> None:
         i = 0
         for n, row in CsvSource(db.UPLOADS / f"{aid}.csv").rows():
             i += 1
+            if i % 5000 == 0 and STOP.is_set():   # reprise au prochain démarrage (xlsx reste « running »)
+                wb.close()
+                tmp.unlink(missing_ok=True)
+                return
             fmt = None
             extra = ("", "", "", "", "")
             if nxt is not None and nxt["rownum"] == n:

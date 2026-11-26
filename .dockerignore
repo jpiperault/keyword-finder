@@ -1,4 +1,16 @@
+.git
+.github
+.data
+.pgdata
 data
 tests
 docs
-__pycache__
+**/__pycache__
+**/*.pyc
+.pytest_cache
+node_modules
+.gradle
+build
+dist
+.env*
+*.db

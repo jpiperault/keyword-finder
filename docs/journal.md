@@ -1,5 +1,15 @@
 # Journal
 
+## 1.8.0 — 2026-11-26 — version Hangar
+- **PostgreSQL** à la place de SQLite (base dédiée fournie par Hangar). Migrations au démarrage, uniquement des ajouts, rejouables. Les anciennes données SQLite ne sont pas reprises (départ à vide, choix de l'utilisateur).
+- **Connexion obligatoire et équipe** : comptes administrateur / membre, page Team (Équipe), page My account (changer son mot de passe, se déconnecter). Les réglages Claude et la langue sont réservés à l'administrateur.
+- La **clé Claude** est chiffrée en base (clé tirée de `SESSION_SECRET`).
+- Configuration par variables d'environnement (`DATABASE_URL`, `SESSION_SECRET`, `ADMIN_EMAIL`, `ADMIN_PASSWORD`) : le démarrage s'arrête avec un message clair si l'une manque.
+- `/health` vérifie la base (503 si elle ne répond pas). Port 8080, utilisateur 10001, image en deux étapes, arrêt propre en moins de 10 s (une analyse interrompue reprend au démarrage), plus de journal des requêtes.
+- Fichier envoyé : 95 Mo au plus (limite Cloudflare).
+- `DEPLOY.md`, `.github/workflows/docker.yml` (image `ghcr.io/jpiperault/keyword-finder:X.Y.Z` sur tag `vX.Y.Z`), `docker-compose.local.yml` avec PostgreSQL 17.
+- Tests : 34 pytest sur PostgreSQL (dont `tests/test_v18.py`) ; navigateur : 5 parcours en français, `e2e17.py` en anglais, `e2e18.py` (connexion, équipe, membre).
+
 ## 1.7.0 — 2026-11-26 — version anglaise (par défaut)
 - **Anglais par défaut**, français au choix : carte « Langue / Language » en haut de Configuration. Le choix vaut pour toute l'appli (interface, aide, messages d'erreur, rapport Word/PDF, exports Excel/CSV, zip par propriétaire, réponses de Claude).
 - Les consignes envoyées à Claude restent en français ; en anglais, une phrase fixe lui demande de rédiger ses réponses en anglais (le cache des consignes n'est pas cassé).

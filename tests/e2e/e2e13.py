@@ -7,6 +7,13 @@ un export qui contient des numéros personnels et des fichiers anciens.
 import io, json, zipfile
 from playwright.sync_api import sync_playwright
 B = "http://127.0.0.1:8099"
+def login(page, email="admin@example.test", password="test-admin-password"):
+    """1.8 : connexion obligatoire (compte administrateur du serveur de test)."""
+    page.goto(B + "/"); page.wait_for_selector("#lg-email")
+    page.fill("#lg-email", email); page.fill("#lg-pw", password); page.click("#login-form button")
+    page.wait_for_selector("#user-pick:not([hidden])")
+    return page
+
 errs = []; fails = []
 SPACE = "Client Test"
 
@@ -19,6 +26,7 @@ def ok(cond, msg):
 
 with sync_playwright() as p:
     br = p.chromium.launch(); pg = br.new_page(viewport={"width": 1440, "height": 1000}, accept_downloads=True)
+    login(pg)
     pg.on("console", lambda m: m.type == "error" and errs.append(m.text)); pg.on("pageerror", lambda e: errs.append(str(e)))
     answers = {"prompt": SPACE}
     pg.on("dialog", lambda d: d.accept(answers["prompt"] if d.type == "prompt" else None))

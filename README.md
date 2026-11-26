@@ -6,15 +6,29 @@ lignes dont le chemin contient un mot-clé sensible, sauf celles qui contiennent
 
 ## Lancer
 
+En local (reproduit le serveur Hangar : PostgreSQL 17, `/data`, 384 Mo) :
+
 ```bash
 docker compose -f docker-compose.local.yml up -d --build
 ```
 
-Ouvrir ensuite http://127.0.0.1:8093. L'appli n'écoute qu'en local. Pour changer le port :
-`MOTSCLES_PORT=8100 docker compose -f docker-compose.local.yml up -d`.
+Ouvrir ensuite http://127.0.0.1:8093 et se connecter avec `admin@example.test` / `dev-admin-password`
+(valeurs de dev). Les données locales sont dans `.pgdata/` (base) et `.data/` (fichiers envoyés). Avant 1.8,
+l'appli utilisait SQLite : l'ancienne base reste dans `data/`, elle n'est plus lue.
 
-Premier lancement seulement : le dossier `data/` doit appartenir à l'utilisateur 10001 du conteneur
-(`chown 10001:10001 data`).
+Mise en ligne sur Hangar : voir [DEPLOY.md](DEPLOY.md).
+
+## Connexion et équipe (1.8, `app/auth.py`)
+
+- Chaque personne a un compte (adresse e-mail + mot de passe). Un **administrateur** crée les comptes
+  (page Team / Équipe), choisit le rôle, désactive un compte ou donne un nouveau mot de passe provisoire.
+- Les **membres** voient tous les espaces et font tout le reste. Seul un administrateur change la clé et les
+  réglages Claude, la langue, et gère l'équipe.
+- Le premier administrateur est créé au premier démarrage avec `ADMIN_EMAIL` / `ADMIN_PASSWORD`.
+- Les mots de passe sont hachés (scrypt). Les sessions passent par un cookie signé valable 14 jours. Changer
+  de mot de passe ou désactiver un compte ferme ses autres sessions. Après 10 essais ratés en 15 minutes, la
+  connexion est bloquée pour cette adresse IP et pour ce compte.
+- Les requêtes qui modifient quelque chose doivent venir de l'interface (en-tête `X-Requested-With`).
 
 ## Ce que fait l'interface
 
@@ -50,7 +64,7 @@ montre un aperçu de l'envoi et un coût estimé ; une limite de dépense par jo
 Appels : SDK `anthropic` (Python), streaming, sorties structurées (`output_config.format`), modèle par défaut
 `claude-opus-5-5` (Sonnet 5.5 et Haiku 5.5 au choix), et pour Opus/Sonnet `fallbacks: "default"` (beta
 `server-side-fallback-2026-07-01`) : si Claude refuse pour raison de sécurité, l'API relance sur un modèle de
-repli. La clé est stockée dans la base SQLite de l'appli (table `settings`), jamais renvoyée au navigateur.
+repli. La clé est stockée chiffrée dans la base (table `settings`), jamais renvoyée au navigateur.
 
 ### Livrables (fabriqués sur le serveur, rien n'est envoyé à Claude)
 - **Rapport client** Word ou PDF : chiffres clés, plan d'action déduit des chiffres, graphiques, numéros personnels, propriétaires les plus exposés, fichiers les plus à risque, méthode ; synthèse Claude si elle a été rédigée.
@@ -118,22 +132,24 @@ sans traduction s'affiche en français. Ajouter un texte = l'écrire dans `t()`/
 
 ## Technique
 
-FastAPI + SQLite (`data/motscles.db`, mode WAL), interface HTML/JS sans build (`app/static/`).
+FastAPI + PostgreSQL (psycopg 3, réservoir de connexions), interface HTML/JS sans build (`app/static/`).
+Configuration par variables d'environnement uniquement (`app/config.py`, liste dans DEPLOY.md).
 
+- **Base** (`app/db.py`) : le code écrit ses requêtes avec des `?`, traduits pour psycopg. Les gros
+  résultats (exports, Excel) sont lus au fil de l'eau avec un curseur côté serveur. Les migrations ont lieu
+  au démarrage ; elles ne font qu'ajouter (`CREATE … IF NOT EXISTS`, liste `ADDED_COLUMNS`) et se rejouent
+  sans risque.
 - **Analyse** (`app/jobs.py`) : travail de fond, un à la fois. Les statistiques du tableau de bord sont
-  calculées pendant l'analyse et stockées : le tableau de bord ne relit jamais les lignes.
-- **Stockage** : seules les lignes détectées ou exclues sont gardées (chemin, dossier, extension,
-  mots trouvés). Le contenu complet des lignes est relu dans le fichier d'origine
-  (`data/fichiers/<id>.csv`) pour les exports. Les positions à surligner sont recalculées pour les
-  100 lignes affichées. La place est rendue au disque quand on supprime une analyse.
-- **Filtres** : traduits en SQL avec `LIMIT/OFFSET`, donc rien n'est chargé en entier.
-- **Moteur** (`app/engine.py`) : repliage minuscules/accents par `str.translate`, préfiltre « mot in
-  texte », puis règles de mot seulement sur les mots présents. Il est recopié en JavaScript pour le
-  test de chemin instantané (`localCheck` dans `app.js`). Toute modification du moteur doit être
-  faite **des deux côtés**.
-- Réponses compressées (gzip).
-
-Il n'y a **pas d'authentification** : l'appli ne doit pas être exposée telle quelle sur Internet.
+  calculées pendant l'analyse et stockées. À l'arrêt du conteneur (SIGTERM), l'analyse en cours s'arrête au
+  lot suivant et reprend au démarrage.
+- **Stockage** : seules les lignes détectées ou exclues sont gardées. Le contenu complet des lignes est relu
+  dans le fichier d'origine (`/data/fichiers/<id>.csv`) pour les exports. Ce fichier est écrit sous un nom
+  provisoire, puis renommé.
+- **Filtres** : traduits en SQL avec `LIMIT/OFFSET`.
+- **Moteur** (`app/engine.py`) : repliage minuscules/accents, préfiltre, puis règles de mot. Le test de
+  chemin de la page Mots-clés passe par le serveur.
+- `/health` : 200 si la base répond, 503 sinon, sans connexion. Les logs ne gardent pas le journal des
+  requêtes (pas d'adresse IP).
 
 ### Temps mesurés (200 000 lignes, 21 Mo, serveur de dev 2 processeurs)
 
@@ -148,10 +164,14 @@ En 1.2.0, à charge du serveur égale, l'analyse prend le même temps qu'en 1.1.
 chargé, contre 10,7 s au calme) ; la section Risque est préparée en fond et mise en cache (15 à 300 ms).
 | Base de données pour cette analyse | ~55 Mo | 32 Mo |
 
-Tests (moteur, API, assistant Claude avec réponses simulées) :
+Tests (moteur, API, connexion, assistant Claude avec réponses simulées). Il leur faut une base PostgreSQL
+jetable, dont le schéma est effacé au départ :
 
 ```bash
-docker build -t motscles:local . && docker run --rm -u 0 -v $PWD/tests:/srv/tests:ro motscles:local \
+docker network create kf-test
+docker run -d --name kf-test-pg --network kf-test -e POSTGRES_USER=kf -e POSTGRES_PASSWORD=kf -e POSTGRES_DB=kf_test postgres:17
+docker build -t keyword-finder:local . && docker run --rm --network kf-test -u 0 \
+  -e TEST_DATABASE_URL=postgresql://kf:kf@kf-test-pg:5432/kf_test -v $PWD/tests:/srv/tests:ro keyword-finder:local \
   sh -c "pip install -q pytest==8.3.4 httpx==0.28.1 && python -m pytest -q tests"
 ```
 

@@ -123,17 +123,17 @@ def classify(conn, aid: int, force: bool = False) -> bool:
             if t in st["personal"]:
                 perso = 1
         rows.append((enc, lvl, ("," + ",".join(sorted(cats)) + ",") if cats else None, perso))
-    conn.execute("DROP TABLE IF EXISTS temp.cls")
+    conn.execute("DROP TABLE IF EXISTS cls")
     conn.execute("CREATE TEMP TABLE cls (keywords TEXT PRIMARY KEY, klevel TEXT, cats TEXT, perso INTEGER)")
-    conn.executemany("INSERT INTO temp.cls VALUES (?,?,?,?)", rows)
-    conn.execute("UPDATE hits SET klevel = c.klevel, cats = c.cats, perso = c.perso FROM temp.cls c"
+    conn.executemany("INSERT INTO cls VALUES (?,?,?,?)", rows)
+    conn.execute("UPDATE hits SET klevel = c.klevel, cats = c.cats, perso = c.perso FROM cls c"
                  " WHERE hits.analysis_id=? AND hits.status='match' AND hits.keywords = c.keywords", (aid,))
     conn.execute("UPDATE hits SET klevel=NULL, cats=NULL, perso=0 WHERE analysis_id=? AND status='exclu'", (aid,))
-    conn.execute("DROP TABLE temp.cls")
+    conn.execute("DROP TABLE cls")
     # catégorie d'une ligne classée à la main (proposition de Claude validée) : ajoutée aux autres
     conn.execute("UPDATE hits SET cats = COALESCE(hits.cats, ',') || l.cat || ',' FROM line_levels l"
                  " WHERE l.space_id=? AND l.path=hits.path AND l.cat<>'' AND hits.analysis_id=? AND hits.status='match'"
-                 " AND instr(COALESCE(hits.cats, ''), ',' || l.cat || ',') = 0", (st["space_id"], aid))
+                 " AND strpos(COALESCE(hits.cats, ''), ',' || l.cat || ',') = 0", (st["space_id"], aid))
     apply_levels(conn, aid, st)
     return True
 
@@ -163,9 +163,9 @@ def recompute_risk(conn, aid: int, st: dict | None = None) -> None:
     conn.execute(
         "UPDATE hits SET risk = CAST(ROUND(100.0 * ("
         " ? * (CASE level WHEN 'eleve' THEN 1.0 WHEN 'moyen' THEN 0.6 WHEN 'faible' THEN 0.3 ELSE 0.5 END)"
-        " + ? * (CASE WHEN access IS NULL OR ? = 0 THEN 0.5 ELSE ln(1 + MAX(access, 0)) / ? END)"
+        " + ? * (CASE WHEN access IS NULL OR ? = 0 THEN 0.5 ELSE ln(1 + GREATEST(access, 0)) / ? END)"
         " + ? * COALESCE(perso, 0)"
-        " + ? * (CASE WHEN instr(COALESCE(cats, ''), ',sensible,') OR instr(COALESCE(cats, ''), ',judiciaire,') THEN 1 ELSE 0 END)"
+        " + ? * (CASE WHEN strpos(COALESCE(cats, ''), ',sensible,') > 0 OR strpos(COALESCE(cats, ''), ',judiciaire,') > 0 THEN 1 ELSE 0 END)"
         " + ? * (CASE WHEN modified IS NOT NULL AND modified < ? THEN 1 ELSE 0 END)"
         ") / ?) AS INTEGER) WHERE analysis_id=? AND status='match'",
         (w["sens"], w["acces"], lmax, lmax or 1.0, w["perso"], w["sensible"], w["ancien"], st["cutoff"], total_w, aid))

@@ -1,15 +1,31 @@
-# Lancement local :
+# Test local qui reproduit Hangar : même image, PostgreSQL 17 dédié, /data persistant, 384 Mo.
 #   docker compose -f docker-compose.local.yml up -d --build
-# puis ouvrir http://127.0.0.1:8093 (écoute locale uniquement).
-# Les données (base SQLite + fichiers envoyés) sont dans ./data.
-name: motscles-local
+# puis ouvrir http://127.0.0.1:8093 (le port 8080 de ce serveur de dev est déjà pris par Cockpit SE).
+# Compte de test : admin@example.test / dev-admin-password (valeurs de dev uniquement).
+name: keyword-finder-local
 services:
   app:
     build: .
-    image: motscles:local
+    image: keyword-finder:local
+    environment:
+      DATABASE_URL: postgresql://kf:kf-dev-password@postgres:5432/keyword_finder
+      SESSION_SECRET: dev-only-session-secret-0123456789abcdef0123456789
+      ADMIN_EMAIL: admin@example.test
+      ADMIN_PASSWORD: dev-admin-password
     volumes:
-      - ./data:/data
+      - ./.data:/data
     ports:
-      - "127.0.0.1:${MOTSCLES_PORT:-8093}:8000"
-    mem_limit: 512m
+      - "127.0.0.1:${KF_PORT:-8093}:8080"
+    mem_limit: 384m
+    depends_on:
+      - postgres
+    restart: unless-stopped
+  postgres:
+    image: postgres:17
+    environment:
+      POSTGRES_USER: kf
+      POSTGRES_PASSWORD: kf-dev-password
+      POSTGRES_DB: keyword_finder
+    volumes:
+      - ./.pgdata:/var/lib/postgresql/data
     restart: unless-stopped

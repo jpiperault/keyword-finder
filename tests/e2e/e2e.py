@@ -14,11 +14,19 @@ La clé à saisir est « sk-ant-mock-1234 » (acceptée par le faux serveur uniq
 import time, re
 from playwright.sync_api import sync_playwright
 B="http://127.0.0.1:8099"
+def login(page, email="admin@example.test", password="test-admin-password"):
+    """1.8 : connexion obligatoire (compte administrateur du serveur de test)."""
+    page.goto(B + "/"); page.wait_for_selector("#lg-email")
+    page.fill("#lg-email", email); page.fill("#lg-pw", password); page.click("#login-form button")
+    page.wait_for_selector("#user-pick:not([hidden])")
+    return page
+
 errs=[]; dialogs=[]
 def ok(cond, msg):
     print(("OK   " if cond else "ÉCHEC ") + msg)
 with sync_playwright() as p:
     br=p.chromium.launch(); pg=br.new_page(viewport={"width":1440,"height":1000})
+    login(pg)
     pg.on("console", lambda m: m.type=="error" and errs.append(m.text)); pg.on("pageerror", lambda e: errs.append(str(e)))
     def on_dialog(d):
         dialogs.append(d.message[:60]); d.accept("à vérifier avec la DRH" if d.type=="prompt" else None)
@@ -87,7 +95,10 @@ with sync_playwright() as p:
     # 8. page mots-clés
     pg.goto(B+"/#/mots-cles"); pg.wait_for_selector("#dir tbody tr")
     ok(pg.locator("#dir tbody tr").count()==1, "dossier exclu listé dans Mots-clés")
-    pg.fill("#t-path", chosen + "/facture.pdf"); pg.wait_for_timeout(200); ok("Exclu" in pg.inner_text("#t-res"), "test de chemin dans un dossier exclu")
+    pg.fill("#t-path", chosen + "/facture.pdf")
+    try: pg.wait_for_function("() => document.querySelector('#t-res').innerText.includes('Exclu')", timeout=5000)
+    except Exception: pass
+    ok("Exclu" in pg.inner_text("#t-res"), "test de chemin dans un dossier exclu : " + pg.inner_text("#t-res").replace("\n", " ")[:120])
     ok("Visuels" in [pg.locator("#pos .term").nth(i).input_value() for i in range(pg.locator("#pos .term").count())], "suggestion Claude ajoutée aux mots-clés")
     ok([pg.locator("#neg .term").nth(i).input_value().lower() for i in range(pg.locator("#neg .term").count())].count("synchro")==1, "« Synchro » déjà présent : pas de doublon")
     # 9. comparaison
@@ -97,7 +108,7 @@ with sync_playwright() as p:
     pg.screenshot(path="/s/out/v12-compare.png", full_page=True)
     pg.goto(B+"/#/config"); pg.wait_for_selector("table"); ok(pg.locator("tbody tr").count()>=5, f"journal des appels : {pg.locator('tbody tr').count()} lignes")
     pg.screenshot(path="/s/out/v12-config.png", full_page=True)
-    m = br.new_page(viewport={"width":390,"height":844}); m.goto(B+"/#/a/"+aid); m.wait_for_selector("#rows tbody tr", timeout=30000)
+    m = login(br.new_page(viewport={"width":390,"height":844})); m.goto(B+"/#/a/"+aid); m.wait_for_selector("#rows tbody tr", timeout=30000)
     ok(not m.evaluate("document.documentElement.scrollWidth > innerWidth"), "pas de défilement horizontal sur mobile")
     m.screenshot(path="/s/out/v12-mobile.png", full_page=False)
     br.close()
