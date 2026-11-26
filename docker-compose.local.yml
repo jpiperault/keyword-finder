@@ -1,0 +1,15 @@
+# Lancement local :
+#   docker compose -f docker-compose.local.yml up -d --build
+# puis ouvrir http://127.0.0.1:8093 (écoute locale uniquement).
+# Les données (base SQLite + fichiers envoyés) sont dans ./data.
+name: motscles-local
+services:
+  app:
+    build: .
+    image: motscles:local
+    volumes:
+      - ./data:/data
+    ports:
+      - "127.0.0.1:${MOTSCLES_PORT:-8093}:8000"
+    mem_limit: 512m
+    restart: unless-stopped
