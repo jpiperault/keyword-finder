@@ -38,5 +38,15 @@ Object.assign(EN, {
   "Nouveau mot de passe provisoire pour {email} (au moins 10 caractères) :": "New temporary password for {email} (at least 10 characters):",
   "Supprimer le compte {email} ?": "Delete the account {email}?",
   "Enregistré": "Saved",
-  "Seul un administrateur peut modifier ces réglages.": "Only an administrator can change these settings."
+  "Seul un administrateur peut modifier ces réglages.": "Only an administrator can change these settings.",
+  "Accès à Claude pour {email}": "Claude access for {email}",
+  "activé": "enabled",
+  "Accès à Claude": "Claude access",
+  "Accès à Claude : sans lui, la personne ne voit ni l'assistant Claude, ni ses boutons, ni son journal, et ne peut rien lui envoyer. La clé et la limite de dépense restent communes.": "Claude access: without it, the person sees neither the Claude assistant, nor its buttons, nor its log, and cannot send it anything. The key and the spending limit stay shared.",
+  "Claude activé pour ce compte": "Claude enabled for this account",
+  "Claude désactivé pour ce compte": "Claude disabled for this account",
+  "Pas encore évaluée : classez les mots-clés dans <a href=\"#/mots-cles\">Mots-clés</a>.": "Not rated yet: classify the keywords in <a href=\"#/mots-cles\">Keywords</a>.",
+  "Interface, aide, rapports et exports.": "Interface, help, reports and exports.",
+  "L'assistant Claude n'est pas activé pour votre compte. Demandez-le à l'administrateur si besoin.": "The Claude assistant is not enabled for your account. Ask the administrator if you need it.",
+  "L'administrateur active Claude compte par compte, dans la page Équipe. Sans cet accès, l'assistant, ses boutons et son journal n'apparaissent pas.": "The administrator enables Claude account by account, on the Team page. Without this access, the assistant, its buttons and its log do not appear."
 });

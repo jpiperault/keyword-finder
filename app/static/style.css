@@ -247,3 +247,6 @@ main.login .brand span { color: var(--accent); }
 main.login input { width: 100%; }
 button.small { padding: 4px 8px; font-size: 12px; }
 tr.muted td { color: var(--muted); }
+
+/* 1.9 : « hidden » gagne toujours, même sur .row ou un bouton */
+[hidden] { display: none !important; }

@@ -13,4 +13,5 @@ EN = {
     "Compte introuvable.": "Account not found.",
     "Vous ne pouvez pas retirer vos propres droits d'administrateur.": "You cannot remove your own administrator rights.",
     "Vous ne pouvez pas supprimer votre propre compte.": "You cannot delete your own account.",
+    "Claude n'est pas activé pour votre compte.": "Claude is not enabled for your account.",
 }

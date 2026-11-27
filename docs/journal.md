@@ -1,5 +1,13 @@
 # Journal
 
+## 1.9.0 — 2026-11-27 — Claude activable par compte
+- Page Team : case **Claude** par compte, et case « Accès à Claude » à la création d'un compte (décochée par défaut). Le changement prend effet tout de suite, sans reconnexion.
+- Sans accès : tout ce qui touche à Claude disparaît de l'interface (assistant, question en français, boutons « ✦ », synthèse dans le rapport, contexte et termes masqués des espaces, réglages et journal). Configuration ne montre plus que la langue. Le serveur refuse les appels correspondants (403).
+- Un administrateur garde toujours la gestion de la clé, de la limite et du journal, même sans accès pour lui-même.
+- Base : colonne `users.claude` (ajout ; les comptes existants gardent l'accès).
+- Correctif d'affichage : l'attribut `hidden` l'emporte désormais sur les styles `.row` et des boutons.
+- Tests : 36 pytest (dont `tests/test_v19.py`) ; navigateur `tests/e2e/e2e19.py` (compte sans Claude, puis activé), `e2e18.py` ajusté.
+
 ## 1.8.0 — 2026-11-26 — version Hangar
 - **PostgreSQL** à la place de SQLite (base dédiée fournie par Hangar). Migrations au démarrage, uniquement des ajouts, rejouables. Les anciennes données SQLite ne sont pas reprises (départ à vide, choix de l'utilisateur).
 - **Connexion obligatoire et équipe** : comptes administrateur / membre, page Team (Équipe), page My account (changer son mot de passe, se déconnecter). Les réglages Claude et la langue sont réservés à l'administrateur.

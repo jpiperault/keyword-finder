@@ -160,7 +160,9 @@ CREATE UNIQUE INDEX IF NOT EXISTS users_email ON users(lower(email));
 """
 
 # Colonnes ajoutées après la première version PostgreSQL : (table, colonne, type). Ajouts seulement.
-ADDED_COLUMNS: list[tuple[str, str, str]] = []
+ADDED_COLUMNS: list[tuple[str, str, str]] = [
+    ("users", "claude", "INTEGER NOT NULL DEFAULT 1"),  # 1.9 : accès à Claude, compte par compte
+]
 
 
 class Row(tuple):

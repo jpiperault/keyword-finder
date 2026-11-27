@@ -6,6 +6,8 @@
 - Toutes les routes /api/ demandent une session, sauf la connexion. Les requêtes qui modifient quelque chose
   doivent porter l'en-tête X-Requested-With (protection contre les requêtes venues d'un autre site).
 - Administrateur : gère les comptes, la clé et les réglages Claude, la langue. Membre : tout le reste.
+- Accès à Claude (1.9) : activé ou non compte par compte par l'administrateur. Sans accès, les routes qui appellent
+  Claude ou montrent ses résultats et son journal répondent 403 ; l'interface masque tout ce qui touche à Claude.
 - Premier démarrage : le compte administrateur ADMIN_EMAIL est créé avec ADMIN_PASSWORD.
 """
 from __future__ import annotations
@@ -13,6 +15,7 @@ from __future__ import annotations
 import base64
 import hashlib
 import hmac
+import re
 import secrets
 import time
 from collections import defaultdict, deque
@@ -30,6 +33,10 @@ router = APIRouter()
 
 # Routes ouvertes sans session, et routes réservées à l'administrateur : (méthode ou "*", préfixe).
 PUBLIC = {("POST", "/api/auth/login"), ("GET", "/api/auth/me")}
+# Routes de Claude, réservées aux comptes qui y ont accès. Un administrateur garde toujours la configuration
+# (clé, modèle, limite, journal) pour pouvoir la gérer.
+CLAUDE_ROUTES = re.compile(r"^/api/(analyses/\d+/(ai(/|$)|ask$|suggest/terms/review$)|keywords/classify-ai$|ai/runs|config/ai)")
+CLAUDE_ADMIN = re.compile(r"^/api/(config/ai|ai/runs$)")
 ADMIN_ONLY = [("*", "/api/users"), ("PUT", "/api/config/ai"), ("POST", "/api/config/ai/test"), ("PUT", "/api/lang")]
 
 
@@ -96,10 +103,10 @@ def current_user(request: Request) -> dict | None:
     if not s:
         return None
     with db.tx() as c:
-        r = c.execute("SELECT id, email, name, role, active, session_gen FROM users WHERE id=?", (s[0],)).fetchone()
+        r = c.execute("SELECT id, email, name, role, active, session_gen, claude FROM users WHERE id=?", (s[0],)).fetchone()
     if not r or not r["active"] or r["session_gen"] != s[1]:
         return None
-    return {"id": r["id"], "email": r["email"], "name": r["name"], "role": r["role"]}
+    return {"id": r["id"], "email": r["email"], "name": r["name"], "role": r["role"], "claude": bool(r["claude"])}
 
 
 async def middleware(request: Request, call_next):
@@ -119,6 +126,8 @@ async def middleware(request: Request, call_next):
         return JSONResponse({"detail": tr("Connexion nécessaire.")}, status_code=401)
     if user["role"] != "admin" and any(path.startswith(p) and m in ("*", method) for m, p in ADMIN_ONLY):
         return JSONResponse({"detail": tr("Réservé à l'administrateur.")}, status_code=403)
+    if not user["claude"] and CLAUDE_ROUTES.match(path) and not (user["role"] == "admin" and CLAUDE_ADMIN.match(path)):
+        return JSONResponse({"detail": tr("Claude n'est pas activé pour votre compte.")}, status_code=403)
     request.state.user = user
     return await call_next(request)
 
@@ -170,6 +179,7 @@ class LoginIn(BaseModel):
 
 def _out(r) -> dict:
     return {"id": r["id"], "email": r["email"], "name": r["name"], "role": r["role"], "active": bool(r["active"]),
+            "claude": bool(r["claude"]),
             "created": r["created"], "last_login": r["last_login"]}
 
 
@@ -189,7 +199,8 @@ def login(body: LoginIn, request: Request):
         _fails["mail:" + email].append(time.time())
         print("connexion refusée", flush=True)
         raise HTTPException(401, tr("Adresse ou mot de passe incorrect."))
-    resp = JSONResponse({"user": {"id": r["id"], "email": r["email"], "name": r["name"], "role": r["role"]}})
+    resp = JSONResponse({"user": {"id": r["id"], "email": r["email"], "name": r["name"], "role": r["role"],
+                                  "claude": bool(r["claude"])}})
     set_cookie(resp, request, make_cookie(r["id"], r["session_gen"]))
     print(f"connexion du compte {r['id']}", flush=True)
     return resp
@@ -246,6 +257,7 @@ class UserIn(BaseModel):
     name: str = Field(default="", max_length=100)
     role: str = "member"
     password: str = Field(max_length=200)
+    claude: bool = False
 
 
 @router.post("/api/users")
@@ -260,8 +272,9 @@ def create_user(body: UserIn):
     with db.tx() as c:
         if c.execute("SELECT 1 FROM users WHERE lower(email)=?", (email,)).fetchone():
             raise HTTPException(409, tr("Ce compte existe déjà."))
-        uid = c.execute("INSERT INTO users (email, name, password, role) VALUES (?,?,?,?) RETURNING id",
-                        (email, body.name.strip(), hash_password(body.password), body.role)).fetchone()[0]
+        uid = c.execute("INSERT INTO users (email, name, password, role, claude) VALUES (?,?,?,?,?) RETURNING id",
+                        (email, body.name.strip(), hash_password(body.password), body.role,
+                         int(body.claude))).fetchone()[0]
         r = c.execute("SELECT * FROM users WHERE id=?", (uid,)).fetchone()
     print(f"compte {uid} créé", flush=True)
     return _out(r)
@@ -271,6 +284,7 @@ class UserPatch(BaseModel):
     name: str | None = Field(default=None, max_length=100)
     role: str | None = None
     active: bool | None = None
+    claude: bool | None = None
     password: str | None = Field(default=None, max_length=200)
 
 
@@ -290,6 +304,8 @@ def update_user(uid: int, body: UserPatch, request: Request):
             c.execute("UPDATE users SET name=? WHERE id=?", (body.name.strip(), uid))
         if body.role is not None:
             c.execute("UPDATE users SET role=? WHERE id=?", (body.role, uid))
+        if body.claude is not None:
+            c.execute("UPDATE users SET claude=? WHERE id=?", (int(body.claude), uid))
         if body.active is not None:
             c.execute("UPDATE users SET active=? WHERE id=?", (int(body.active), uid))
             bump = bump or not body.active

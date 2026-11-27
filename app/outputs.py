@@ -557,7 +557,11 @@ def _safe_name(s: str, n: int = 80) -> str:
 
 
 @router.get("/api/analyses/{aid}/report")
-def report(aid: int, format: str = "docx", summary: int = 1, owners: int = 1, top: int = 20, author: str = ""):
+def report(request: Request, aid: int, format: str = "docx", summary: int = 1, owners: int = 1, top: int = 20,
+           author: str = ""):
+    user = getattr(request.state, "user", None)
+    if user and not user["claude"]:
+        summary = 0   # la synthèse de Claude n'est jointe que pour les comptes qui ont accès à Claude
     if format not in ("docx", "pdf"):
         raise HTTPException(422, tr("Format attendu : docx ou pdf."))
     d = report_data(aid, bool(summary), bool(owners), max(0, min(top, 100)))

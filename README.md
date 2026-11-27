@@ -29,6 +29,14 @@ Mise en ligne sur Hangar : voir [DEPLOY.md](DEPLOY.md).
   de mot de passe ou désactiver un compte ferme ses autres sessions. Après 10 essais ratés en 15 minutes, la
   connexion est bloquée pour cette adresse IP et pour ce compte.
 - Les requêtes qui modifient quelque chose doivent venir de l'interface (en-tête `X-Requested-With`).
+- **Accès à Claude (1.9)**, compte par compte : case « Claude » dans la page Team, et case « Accès à Claude »
+  à la création (décochée par défaut). Sans cet accès, la personne ne voit ni l'assistant Claude du tableau
+  de bord, ni la question en français, ni « Proposer avec Claude », ni « Trier avec Claude », ni la synthèse
+  dans le rapport, ni le contexte et les termes masqués des espaces, ni les réglages et le journal de
+  Claude. Le serveur refuse aussi ces appels (403), même envoyés à la main. Les résultats déjà appliqués
+  (niveaux de dossiers, lignes classées) restent dans les chiffres de tout le monde. Un administrateur sans
+  accès garde la page de réglages de Claude (clé, limite, journal), mais ne lance rien. Les comptes qui
+  existaient avant la 1.9 gardent l'accès.
 
 ## Ce que fait l'interface
 

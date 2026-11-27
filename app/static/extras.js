@@ -40,11 +40,13 @@ async function spacesPage() {
           ${s.id === SPACE.id ? "" : `<button data-use="${s.id}">${t("Ouvrir")}</button>`}</div>
         <p class="muted" style="margin:6px 0 12px">${t("{n} analyse(s)", { n: fmt(s.n_analyses) })}${s.last_analysis ? " · " + t("dernière le {date}", { date: esc(s.last_analysis) }) : ""} · ${t("{n} mots-clés positifs", { n: fmt(s.n_keywords) })}</p>
         <label class="f">${t("Nom")}</label><input type="text" data-f="name" value="${esc(s.name)}" style="width:100%">
+        <div ${canClaude() ? "" : "hidden"}>
         <label class="f">${t("Contexte pour Claude (facultatif)")}</label>
         <textarea data-f="context" placeholder="${t("ex. Hôpital de 1 200 agents ; « DPI » = dossier patient informatisé.")}">${esc(s.context)}</textarea>
         <label class="f">${t("Termes à ne jamais envoyer à Claude, propres à ce client (un par ligne)")}</label>
         <textarea data-f="mask_terms" placeholder="${t("ex. nom du client, de ses sites, de ses dirigeants")}">${esc((s.mask_terms || []).join("\n"))}</textarea>
         <p class="muted" style="font-size:12px;margin:2px 0 0">${t("En plus de la liste commune de Configuration.")}</p>
+        </div>
         <label class="f">${t("Un fichier est « ancien » au-delà de")}</label>
         <div class="row"><input type="number" data-f="retention_years" min="1" max="50" value="${s.retention_years}" style="width:80px"> ${t("ans")}</div>
         <div class="row" style="margin-top:14px"><button data-save="${s.id}">${t("Enregistrer")}</button><div class="spacer"></div>
@@ -83,7 +85,7 @@ function newSpaceModal(packs) {
     <label class="row" style="margin:4px 0"><input type="radio" name="ns-start" value="vide"> ${t("Aucun (seulement les jeux cochés ci-dessous)")}</label>
     <label class="f">${t("Jeux à ajouter")}</label>
     <div class="checks">${packs.map((p) => `<label class="check"><input type="checkbox" data-np="${p.id}"> <span class="sw" style="background:${esc(p.color)}"></span>${esc(p.label)}</label>`).join("")}</div>
-    <label class="f">${t("Contexte pour Claude (facultatif)")}</label><textarea id="ns-ctx"></textarea>
+    <div ${canClaude() ? "" : "hidden"}><label class="f">${t("Contexte pour Claude (facultatif)")}</label><textarea id="ns-ctx"></textarea></div>
     <div class="acts"><button data-close>${t("Annuler")}</button><button class="primary" id="ns-go">${t("Créer et ouvrir")}</button></div>`);
   m.el.querySelector("#ns-name").focus();
   m.el.querySelector("#ns-go").onclick = async () => {
@@ -114,7 +116,7 @@ function reportModal(a, hasSummary) {
       <label class="row"><input type="radio" name="rp-f" value="pdf"> PDF</label></div>
     <label class="f">${t("Auteur (facultatif)")}</label><input type="text" id="rp-author" style="width:100%" placeholder="${t("ex. Cabinet Durand – audit RGPD")}">
     <label class="f">${t("Contenu")}</label>
-    <label class="row" style="margin:4px 0"><input type="checkbox" id="rp-sum" ${hasSummary ? "checked" : "disabled"}> ${t("Synthèse rédigée par Claude")} ${hasSummary ? "" : `<span class="muted">${t("(à rédiger d'abord dans « Assistant Claude »)")}</span>`}</label>
+    <label class="row" style="margin:4px 0" ${canClaude() ? "" : "hidden"}><input type="checkbox" id="rp-sum" ${hasSummary && canClaude() ? "checked" : "disabled"}> ${t("Synthèse rédigée par Claude")} ${hasSummary ? "" : `<span class="muted">${t("(à rédiger d'abord dans « Assistant Claude »)")}</span>`}</label>
     <label class="row" style="margin:4px 0"><input type="checkbox" id="rp-own" ${a.owner_column ? "checked" : "disabled"}> ${t("Noms des propriétaires les plus exposés")}</label>
     <label class="row" style="margin:4px 0">${t("Fichiers les plus à risque :")}
       <select id="rp-top"><option value="0">${t("aucun")}</option><option value="10">10</option><option value="20" selected>20</option><option value="50">50</option></select></label>
@@ -197,7 +199,7 @@ async function suggestTermsModal(a) {
   const groups = [...new Set((await api("/api/keywords")).pos.map((k) => k.group).filter(Boolean))];
   m.el.querySelector("#sg-body").innerHTML = r.items.length ? `
     <p class="muted">${t("{n} fichiers non détectés examinés, dont ceux de {folders} dossiers qui contiennent des fichiers détectés ({sec} s). Chaque mot est fréquent dans ces dossiers et rare ailleurs. Vérifiez les exemples avant d'ajouter.", { n: fmt(r.scanned), folders: fmt(r.hot_folders), sec: LANG === "fr" ? String(r.seconds).replace(".", ",") : String(r.seconds) })}</p>
-    <div class="row" style="margin:6px 0"><button id="sg-ai">${t("Trier avec Claude ✦")}</button><span class="muted" id="sg-ai-res" style="font-size:13px">${t("Envoie les mots, leur nombre et le nom de 2 fichiers d'exemple (termes masqués compris) ; Claude écarte les codes et noms de projets et propose un groupe.")}</span></div>
+    <div class="row" style="margin:6px 0" ${canClaude() ? "" : "hidden"}><button id="sg-ai">${t("Trier avec Claude ✦")}</button><span class="muted" id="sg-ai-res" style="font-size:13px">${t("Envoie les mots, leur nombre et le nom de 2 fichiers d'exemple (termes masqués compris) ; Claude écarte les codes et noms de projets et propose un groupe.")}</span></div>
     <div class="scroll-x" style="max-height:58vh;overflow:auto"><table><thead><tr><th>${t("Mot")}</th><th>${t("À côté")}</th><th>${t("Ailleurs")}</th><th>${t("Exemples")}</th><th>${t("Groupe")}</th><th></th></tr></thead>
     <tbody>${r.items.map((s, i) => `<tr data-i="${i}"><td><b>${esc(s.term)}</b><div class="sg-why muted" style="font-size:12px"></div></td><td class="num">${fmt(s.n)}</td><td class="num muted">${fmt(s.elsewhere)}</td>
       <td class="small" style="white-space:normal;max-width:460px">${s.examples.map((p) => `<div class="path">${esc(p)}</div>`).join("")}</td>

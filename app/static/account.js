@@ -3,6 +3,7 @@
 
 let USER = null;
 const isAdmin = () => USER && USER.role === "admin";
+const canClaude = () => !!(USER && USER.claude);  // accès à Claude, activé compte par compte (1.9)
 
 async function loadUser() {
   try {
@@ -102,17 +103,20 @@ async function teamPage() {
         <input type="text" id="u-name" placeholder="${t("Nom (facultatif)")}" maxlength="100">
         <select id="u-role"><option value="member">${t("Membre")}</option><option value="admin">${t("Administrateur")}</option></select>
         <input type="text" id="u-pw" placeholder="${t("Mot de passe provisoire")}" minlength="10" required autocomplete="off">
+        <label class="row" style="gap:6px"><input type="checkbox" id="u-claude"> ${t("Accès à Claude")}</label>
         <button class="primary" type="submit">${t("Ajouter")}</button>
       </form>
       <p class="help">${t("Transmettez le mot de passe provisoire par un autre moyen ; la personne le change ensuite dans « Mon compte ».")}</p>
+      <p class="help">${t("Accès à Claude : sans lui, la personne ne voit ni l'assistant Claude, ni ses boutons, ni son journal, et ne peut rien lui envoyer. La clé et la limite de dépense restent communes.")}</p>
     </div>
     <div class="card">
-      <table class="ctable"><thead><tr><th>${t("Adresse e-mail")}</th><th>${t("Nom")}</th><th>${t("Rôle")}</th><th>${t("Dernière connexion")}</th><th></th></tr></thead>
+      <table class="ctable"><thead><tr><th>${t("Adresse e-mail")}</th><th>${t("Nom")}</th><th>${t("Rôle")}</th><th>Claude</th><th>${t("Dernière connexion")}</th><th></th></tr></thead>
       <tbody>${users.map((u) => `
         <tr data-id="${u.id}" class="${u.active ? "" : "muted"}">
           <td>${esc(u.email)}${u.active ? "" : ` <span class="tag">${t("désactivé")}</span>`}</td>
           <td>${esc(u.name)}</td>
           <td>${role(u.role)}</td>
+          <td><label class="row" style="gap:6px"><input type="checkbox" data-claude ${u.claude ? "checked" : ""} aria-label="${t("Accès à Claude pour {email}", { email: esc(u.email) })}"> ${u.claude ? t("activé") : t("désactivé")}</label></td>
           <td>${esc(u.last_login || "—")}</td>
           <td class="row" style="gap:6px;justify-content:flex-end">${u.id === USER.id ? `<span class="muted">${t("vous")}</span>` : `
             <button class="small" data-act="role">${u.role === "admin" ? t("Passer membre") : t("Passer administrateur")}</button>
@@ -124,11 +128,22 @@ async function teamPage() {
   $("#u-add").onsubmit = async (ev) => {
     ev.preventDefault();
     try {
-      await api("/api/users", jsonOpts("POST", { email: $("#u-email").value, name: $("#u-name").value, role: $("#u-role").value, password: $("#u-pw").value }));
+      await api("/api/users", jsonOpts("POST", { email: $("#u-email").value, name: $("#u-name").value, role: $("#u-role").value, password: $("#u-pw").value, claude: $("#u-claude").checked }));
       toast(t("Compte ajouté"));
       teamPage();
     } catch (e) { toast(e.message); }
   };
+  view.querySelectorAll("[data-claude]").forEach((cb) => {
+    cb.onchange = async () => {
+      const id = +cb.closest("tr").dataset.id;
+      try {
+        await api(`/api/users/${id}`, jsonOpts("PUT", { claude: cb.checked }));
+        toast(cb.checked ? t("Claude activé pour ce compte") : t("Claude désactivé pour ce compte"));
+        if (id === USER.id) { location.reload(); return; }
+        teamPage();
+      } catch (e) { toast(e.message); cb.checked = !cb.checked; }
+    };
+  });
   view.querySelectorAll("[data-act]").forEach((b) => {
     b.onclick = async () => {
       const id = +b.closest("tr").dataset.id;

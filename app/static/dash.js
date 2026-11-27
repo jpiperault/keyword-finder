@@ -54,7 +54,8 @@ async function dashboard(id, keepScroll = false) {
   }
   if (a.space_id !== SPACE.id) { setSpace(a.space_id); } // analyse d'un autre espace : on bascule dessus
   const [ins, runs, cfg] = await Promise.all([
-    api(`/api/analyses/${id}/insights`), api(`/api/analyses/${id}/ai`), api("/api/config/ai"),
+    api(`/api/analyses/${id}/insights`),
+    canClaude() ? api(`/api/analyses/${id}/ai`) : {}, canClaude() ? api("/api/config/ai") : null,
   ]);
   if (token !== navToken) return;
   const y = scrollY;
@@ -121,7 +122,8 @@ async function dashboard(id, keepScroll = false) {
     <div class="section-title"><h2>${t("Risque")}</h2><span class="muted">${t(`Score 0-100 : sensibilité, nombre de personnes ayant accès, numéros personnels, données sensibles, ancienneté. Poids réglables dans <a href="#/mots-cles">Mots-clés</a> ; survolez un score pour voir son détail.`)}</span></div>
     <div class="grid g3">
       ${chartCard(t("Sensibilité"), `<div id="b-lv"></div>`, asRows(ins.levels, [t("Sensibilité"), L], (i) => LEVELS[i.name].label), {
-        sub: (lv.aucun === a.matched ? t(`Pas encore évaluée : classez les mots-clés dans <a href="#/mots-cles">Mots-clés</a>, ou faites évaluer les dossiers par Claude ci-dessous.`)
+        sub: (lv.aucun === a.matched ? (cfg ? t(`Pas encore évaluée : classez les mots-clés dans <a href="#/mots-cles">Mots-clés</a>, ou faites évaluer les dossiers par Claude ci-dessous.`)
+          : t(`Pas encore évaluée : classez les mots-clés dans <a href="#/mots-cles">Mots-clés</a>.`))
           : t("Niveau du dossier s'il est fixé, sinon le plus élevé des mots trouvés.")) + (ins.folders_rated ? t(" {n} dossiers évalués.", { n: fmt(ins.folders_rated) }) : ""),
         extra: ins.folders_rated ? `<button class="link" id="see-levels" style="margin-top:10px">${t("Voir et corriger les dossiers évalués")}</button>` : "" })}
       ${chartCard(t("Catégories RGPD"), `<div id="b-cat"></div>`, asRows(catItems, [t("Catégorie"), L]), {
@@ -155,18 +157,18 @@ async function dashboard(id, keepScroll = false) {
       <tbody>${ins.top.map((t) => `<tr><td><span class="risk ${riskCls(t.risk)}">${t.risk}</span></td><td class="path">${esc(t.path)}${catTags(t.cats)}</td><td>${lvBadge(t.level)}</td>
         ${ins.columns.owner ? `<td class="small">${esc(t.owner || "")}</td>` : ""}${ins.columns.access ? `<td class="small">${t.access ?? ""}</td>` : ""}</tr>`).join("")}</tbody></table></div></div>` : ""}
 
-    <div class="section-title"><h2>${t("Assistant Claude")}</h2><span class="muted">${cfg.has_key ? t("Modèle : {model} · dépensé aujourd'hui : {spent} $ sur {limit} $", { model: esc((cfg.models.find((m) => m.id === cfg.model) || {}).label || cfg.model), spent: cfg.spent_today.toFixed(2), limit: cfg.daily_limit.toFixed(2) }) : t(`Ajoutez votre clé API dans <a href="#/config">Configuration</a> pour l'activer.`)}</span></div>
-    <div id="ai"></div>
+    ${cfg ? `<div class="section-title"><h2>${t("Assistant Claude")}</h2><span class="muted">${cfg.has_key ? t("Modèle : {model} · dépensé aujourd'hui : {spent} $ sur {limit} $", { model: esc((cfg.models.find((m) => m.id === cfg.model) || {}).label || cfg.model), spent: cfg.spent_today.toFixed(2), limit: cfg.daily_limit.toFixed(2) }) : t(`Ajoutez votre clé API dans <a href="#/config">Configuration</a> pour l'activer.`)}</span></div>
+    <div id="ai"></div>` : ""}
 
     <div class="card" style="margin-top:24px" id="lines">
       <div class="row" style="margin-bottom:12px"><h2 style="margin:0">${L}</h2><div class="spacer"></div>
         <a class="btn" id="csv">${t("Exporter ces lignes (CSV)")}</a></div>
-      <form class="ask" id="ask">
+      ${cfg ? `<form class="ask" id="ask">
         <input type="search" id="ask-q" maxlength="500" placeholder="${cfg.has_key ? t("Posez une question, ex. « les fichiers RH de plus de 5 ans ouverts à plus de 50 personnes »") : t("Question en français : ajoutez d'abord votre clé API dans Configuration")}" ${cfg.has_key ? "" : "disabled"}>
         <button class="primary" ${cfg.has_key ? "" : "disabled"}>${t("Demander à Claude")}</button>
       </form>
       <p class="muted ask-note">${t("Seuls votre question, vos mots-clés et le nom des colonnes sont envoyés, aucune donnée du fichier. Claude choisit les filtres ci-dessous ; vous pouvez les modifier ensuite.")}</p>
-      <div id="ask-res"></div>
+      <div id="ask-res"></div>` : ""}
       <div class="filters">
         <select id="f-status"><option value="match">${t("Détectées")}</option><option value="exclu">${t("Exclues")}</option><option value="">${t("Détectées + exclues")}</option></select>
         <select id="f-level"><option value="">${t("Toute sensibilité")}</option>${Object.entries(LEVELS).map(([k, v]) => `<option value="${k}">${v.label}</option>`).join("")}</select>
@@ -222,7 +224,7 @@ async function dashboard(id, keepScroll = false) {
   };
   $("#report").onclick = () => reportModal(a, hasSummary);
   $("#owners").onclick = () => ownersModal(a, filterParams, filterLabel());
-  $("#ask").onsubmit = async (e) => {
+  if ($("#ask")) $("#ask").onsubmit = async (e) => {
     e.preventDefault();
     const q = $("#ask-q").value.trim();
     if (q.length < 3) return;
@@ -263,7 +265,7 @@ async function dashboard(id, keepScroll = false) {
     }
   })();
 
-  renderAi($("#ai"), a, cfg, runs, () => dashboard(id, true));
+  if (cfg) renderAi($("#ai"), a, cfg, runs, () => dashboard(id, true));
 
   // --- lignes
   ["status", "level", "review", "sort"].forEach((k) => ($("#f-" + k).onchange = (e) => setFilter({ [k]: e.target.value })));

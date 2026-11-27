@@ -51,7 +51,8 @@ gardée chiffrée en base.
 1. Ouvrir https://keyword-finder.piperault.fr/ et se connecter avec `ADMIN_EMAIL` / `ADMIN_PASSWORD`.
 2. **My account** : changer le mot de passe.
 3. **Team** : créer les comptes de l'équipe, avec un mot de passe provisoire à transmettre par un autre
-   moyen. Chaque personne le change ensuite dans « My account ».
+   moyen. Chaque personne le change ensuite dans « My account ». Cocher **Claude access** pour les
+   personnes qui peuvent utiliser Claude (décoché par défaut ; modifiable ensuite dans la colonne Claude).
 4. **Settings** : choisir la langue, saisir la clé Claude et la limite de dépense par jour.
 
 ## 5. Mise à jour

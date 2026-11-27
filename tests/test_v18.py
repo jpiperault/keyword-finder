@@ -31,7 +31,7 @@ def test_team_roles_and_sessions():
                                            "password": "court"})
         assert r.status_code == 422
         r = admin.post("/api/users", json={"email": "Membre@Example.test", "name": "Membre", "role": "member",
-                                           "password": "membre-mot-de-passe"})
+                                           "password": "membre-mot-de-passe", "claude": True})
         assert r.status_code == 200
         uid = r.json()["id"]
         assert admin.post("/api/users", json={"email": "membre@example.test", "password": "x" * 12}).status_code == 409

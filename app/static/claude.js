@@ -212,6 +212,17 @@ function showResult(kind, run, a, refresh) {
 // ------------------------------------------------------------------ page Configuration
 
 async function configPage() {
+  if (!canClaude() && !isAdmin()) {
+    view.innerHTML = `
+      <h1>${t("Configuration")}</h1>
+      <div class="card cfg" id="lang-card" style="margin-bottom:16px">
+        <h2>Langue / Language</h2>
+        <div class="row"><select id="lang-sel" aria-label="Langue / Language"><option value="en" ${LANG === "en" ? "selected" : ""}>English</option><option value="fr" ${LANG === "fr" ? "selected" : ""}>Français</option></select>
+        <span class="muted">${t("Interface, aide, rapports et exports.")}</span></div>
+      </div>
+      <p class="muted">${t("L'assistant Claude n'est pas activé pour votre compte. Demandez-le à l'administrateur si besoin.")}</p>`;
+    return;
+  }
   const [cfg, runs] = await Promise.all([api("/api/config/ai"), api("/api/ai/runs?limit=100")]);
   view.innerHTML = `
     <h1>${t("Configuration")}</h1>

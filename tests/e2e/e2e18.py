@@ -39,7 +39,7 @@ with sync_playwright() as p:
     login(m, "member@example.test", "member-password-1"); m.wait_for_selector("#user-pick:not([hidden])")
     ok(not m.is_visible("#nav-team"), "member does not see the Team menu")
     m.goto(B + "/#/config"); m.wait_for_selector("#lang-sel"); m.wait_for_timeout(300)
-    ok(m.is_disabled("#lang-sel") and m.is_disabled("#model"), "settings read-only for a member")
+    ok(m.is_disabled("#lang-sel") and not m.query_selector("#model"), "settings: language read-only, no Claude for a member without access")
     m.goto(B + "/#/compte"); m.wait_for_selector("#pw-form")
     m.fill("#pw-cur", "member-password-1"); m.fill("#pw-new", "member-password-2"); m.click("#pw-form button"); m.wait_for_timeout(800)
     ok("changed" in m.inner_text("#toast"), "member changed own password")

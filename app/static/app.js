@@ -186,7 +186,7 @@ async function keywordsPage() {
     <div class="card" style="margin-bottom:16px">
       <div class="row"><h2 style="margin:0">${t("Classement et score de risque")}</h2><div class="spacer"></div>
         <button id="auto-cls" title="${t("D'après les jeux de mots-clés : rien n'est envoyé à l'extérieur")}">${t("Classer automatiquement les mots sans classement")}</button>
-        <button id="ai-cls" title="${t("Envoie à Claude les seuls mots sans classement (et leur groupe), termes masqués compris")}">${t("Proposer avec Claude ✦")}</button></div>
+        <button id="ai-cls" ${canClaude() ? "" : "hidden"} title="${t("Envoie à Claude les seuls mots sans classement (et leur groupe), termes masqués compris")}">${t("Proposer avec Claude ✦")}</button></div>
       <p class="muted chart-sub">${t("Chaque ligne détectée prend la <b>sensibilité</b> la plus élevée des mots trouvés (sauf si son dossier a un niveau fixé), et toutes leurs <b>catégories RGPD</b>. Les changements s'appliquent aux analyses existantes sans les relancer.")}</p>
       <div class="grid g2">
         <div><h3>${t("Par groupe")}</h3><div id="cls-groups"></div></div>
@@ -507,6 +507,7 @@ function helpPage() {
       <li>${t(`<b>Évaluer la sensibilité</b> : Claude classe chaque dossier concerné (élevée, moyenne, faible). Le score de risque, les graphiques et l'export Excel en tiennent compte ; vous pouvez corriger un niveau à la main (« Voir et corriger les dossiers évalués »).`)}</li>
       <li>${t(`<b>Rédiger la synthèse</b> : une synthèse pour un responsable, à partir des chiffres seulement (et des 10 dossiers les plus touchés si vous cochez la case). Copiable et téléchargeable.`)}</li></ul>
     <p>${t(`Avant chaque envoi, une fenêtre montre <b>exactement ce qui part</b> chez Anthropic et le coût estimé. Les autres colonnes (propriétaires, droits, dates) ne sont jamais envoyées. Rien n'est appliqué sans votre accord. La page Configuration fixe le modèle, une limite de dépense par jour et le journal des appels avec leur coût.`)}</p>
+    <p>${t(`L'administrateur active Claude compte par compte, dans la page Équipe. Sans cet accès, l'assistant, ses boutons et son journal n'apparaissent pas.`)}</p>
     <h2>${t(`10. Espaces (un par client)`)}</h2>
     <p>${t(`Le menu <b>Espace</b>, en haut à droite, choisit le client sur lequel vous travaillez. Chaque espace a ses propres mots-clés, analyses, suivi des lignes, durée « fichier ancien » et contexte pour Claude. « Gérer les espaces… » permet d'en créer un (en partant des listes de la macro, d'une copie d'un autre espace ou de rien, avec des jeux prêts à l'emploi), de le renommer ou de le supprimer. Vos données d'avant la version 1.3 sont dans l'espace « Mon espace ».`)}</p>
     <h2>${t(`11. Jeux de mots-clés et numéros personnels`)}</h2>

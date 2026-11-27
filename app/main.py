@@ -24,7 +24,7 @@ from .engine import MODES, CsvSource, guess_extra_columns, guess_path_column, re
 
 config.check()   # variable obligatoire manquante : arrêt immédiat avec un message clair, avant tout le reste
 
-VERSION = "1.8.0"
+VERSION = "1.9.0"
 MAX_UPLOAD = 95 * 1024 * 1024   # Cloudflare refuse les requêtes de plus de 100 Mo
 STATIC = Path(__file__).resolve().parent / "static"
 HEX = re.compile(r"^#[0-9A-Fa-f]{6}$")
